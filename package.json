@@ -1,0 +1,44 @@
+{
+  "name": "@forspring/cli-kit",
+  "version": "0.1.0",
+  "description": "Forspring suite CLI kit: sign-in at the account (device flow), shared credentials, org resolution, whoami, exit codes and refusals (hub D-99, D-104)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.22.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "forspring-cli-kit": "./dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./exit": {
+      "types": "./dist/exit.d.ts",
+      "default": "./dist/exit.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:live": "CLI_KIT_LIVE=1 vitest run test/live.test.ts",
+    "check": "pnpm typecheck && pnpm test && pnpm build && git diff --exit-code dist"
+  },
+  "devDependencies": {
+    "@forspring/ui": "github:forspringai/ui#v0.10.0",
+    "@types/node": "24.19.1",
+    "typescript": "7.0.2",
+    "vitest": "5.0.3"
+  }
+}
