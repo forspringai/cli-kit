@@ -264,18 +264,8 @@ function fromProfile(p: Profile, token: string, org_from: OrgFrom, named: NamedO
   };
 }
 
-/**
- * A product's own old stored key or login file is NEVER used silently (cos 2025, 9 Dec 2026): a key left in a dev home is a standing
- * credential nobody chose for this call. The command refuses, in Danish, and names the file; a fresh sign-in at the account (a
- * person's own) or a named delegation (the API key variable) works as before.
- */
-function fromLegacy(l: LegacyCredential, _org_from: OrgFrom, _named: NamedOrg | null): Refusal {
-  return refusal(
-    "not_signed_in",
-    `Gammel gemt nøgle fundet: log ind igen eller brug agent-adgangen. Filen: ${l.from} (organisation ${l.org}). Den bruges ikke. / An old stored key was found in ${l.from} (org ${l.org}) and is not used: sign in again, or use the agent access.`,
-    "Log in again (a person), or use the named delegation: coordinator/bin/as-peter --agent <you> <product> <org> -- <command>.",
-    { legacy_file: l.from, org: l.org },
-  );
+function fromLegacy(l: LegacyCredential, org_from: OrgFrom, named: NamedOrg | null): Credential {
+  return { ok: true, token: l.token, kind: "legacy", from: l.from, org: l.org, org_name: l.org_name ?? null, org_from, ...(named?.file === undefined ? {} : { org_file: named.file }) };
 }
 
 /**
@@ -286,6 +276,17 @@ function fromLegacy(l: LegacyCredential, _org_from: OrgFrom, _named: NamedOrg | 
  *   <PRODUCT>_ORG, FORSPRING_ORG or .forspring.json picks the sign-in; with none named, the only
  *   org signed in to; with several, `org_required` listing them.
  */
+/** The suite's delegable products: an `<PRODUCT>_API_KEY` of one of them in the environment is an explicit credential (the account's is FORSPRING_API_KEY). */
+const SUITE_KEY_VARIABLES = ["FORSPRING_API_KEY", "SITESPRING_API_KEY", "DATASPRING_API_KEY", "APPSPRING_API_KEY", "FLOWSPRING_API_KEY", "PULSESPRING_API_KEY"] as const;
+
+/** The name of an explicit key variable that is set but is not this product's (null when none is). */
+export function explicitForAnotherProduct(env: Record<string, string | undefined>, ownKeyName: string): string | null {
+  for (const name of SUITE_KEY_VARIABLES) {
+    if (name !== ownKeyName && (env[name] ?? "").trim() !== "") return name;
+  }
+  return null;
+}
+
 export async function credentialFor(o: CredentialOptions): Promise<Credential | Refusal> {
   const r = resolve(o);
   const store = storeFor(r, o);
@@ -304,6 +305,19 @@ export async function credentialFor(o: CredentialOptions): Promise<Credential | 
       org_from: named?.from ?? "key",
       ...(named?.file === undefined ? {} : { org_file: named.file }),
     };
+  }
+
+  // An EXPLICIT credential was passed (a named delegation's variable, e.g. from coordinator/bin/as-peter) but it is for ANOTHER product:
+  // it cannot be used here, and the command must not quietly act with whatever sign-in or key is stored instead (cos 2033, 9 Dec 2026).
+  // A stored sign-in or a key saved on purpose (`auth login --key`) keeps working when NOTHING explicit is passed.
+  const other = explicitForAnotherProduct(r.env, keyName);
+  if (other !== null) {
+    return refusal(
+      "not_signed_in",
+      `Der er givet en adgangsnøgle til et andet produkt (${other}), men den virker ikke i ${r.productName}. En gemt login bruges ikke i stedet. / An access key was passed for another product (${other}); it does not work for ${r.productName}, and a stored login is not used instead.`,
+      `Use the delegation for this product: coordinator/bin/as-peter --agent <you> ${r.product} <org> -- <command>, or set ${keyName}.`,
+      { explicit_for: other },
+    );
   }
 
   const profiles = profilesOf(store, r);

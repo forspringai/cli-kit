@@ -79,6 +79,44 @@ describe("login", () => {
   });
 });
 
+describe("credentialFor: an explicit credential for another product never falls back to a stored login (cos 2033, 9 Dec 2026)", () => {
+  it("explicit key of ANOTHER product + a stored sign-in: refuses (not_signed_in) naming the variable, never the stored login", async () => {
+    await signIn(["noon"]);
+    env.DATASPRING_API_KEY = "fat_for_dataspring";
+    const r = await credentialFor(base());
+    expect(r).toMatchObject({ ok: false, reason: "not_signed_in", explicit_for: "DATASPRING_API_KEY" });
+    expect(String((r as { note: string }).note)).toContain("DATASPRING_API_KEY");
+    expect(JSON.stringify(r)).not.toContain("fat_for_dataspring");
+    expect(exitFor(r)).toBe(EXIT.forbidden);
+  });
+
+  it("FORSPRING_API_KEY (the account's delegation) is explicit too: a product CLI does not fall back to its stored login", async () => {
+    await signIn(["noon"]);
+    env.FORSPRING_API_KEY = "fat_for_account";
+    expect(await credentialFor(base())).toMatchObject({ ok: false, reason: "not_signed_in", explicit_for: "FORSPRING_API_KEY" });
+  });
+
+  it("the product's OWN key wins, whatever else is set", async () => {
+    await signIn(["noon"]);
+    env.DATASPRING_API_KEY = "fat_for_dataspring";
+    env.SITESPRING_API_KEY = "fat_for_sitespring";
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "env", token: "fat_for_sitespring" });
+  });
+
+  it("nothing explicit passed: a stored sign-in works, and a stored legacy key (auth login --key) keeps working", async () => {
+    await signIn(["noon"]);
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account", org: "noon" });
+    const legacy = [{ org: "acme", token: "ss_saved_on_purpose", from: "~/.sitespring/credentials.json" }];
+    expect(await credentialFor({ ...base(), legacy, org: "acme" })).toMatchObject({ ok: true, kind: "legacy", token: "ss_saved_on_purpose" });
+  });
+
+  it("an empty variable is not explicit", async () => {
+    await signIn(["noon"]);
+    env.DATASPRING_API_KEY = "  ";
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account" });
+  });
+});
+
 describe("credentialFor", () => {
   it("uses the only org, and refuses org_required with the list when there are several", async () => {
     await signIn(["noon"]);
@@ -172,22 +210,16 @@ describe("credentialFor", () => {
     expect(await credentialFor(base())).toMatchObject({ ok: true });
   });
 
-  it("never uses a product's own (legacy) stored key silently: it refuses in Danish and names the file; a fresh sign-in or the API key works", async () => {
-    const FILE = "~/.sitespring/credentials.json";
+  it("counts a product's own (legacy) credentials in the resolution, the account's winning per org", async () => {
     const legacy = [
-      { org: "noon", token: "ss_old_noon", from: FILE },
-      { org: "acme", org_name: "Acme", token: "ss_old_acme", from: FILE },
+      { org: "noon", token: "ss_old_noon", from: "~/.sitespring/credentials.json" },
+      { org: "acme", org_name: "Acme", token: "ss_old_acme", from: "~/.sitespring/credentials.json" },
     ];
-    const only = await credentialFor({ ...base(), legacy: legacy.slice(0, 1) });
-    expect(only).toMatchObject({ ok: false, reason: "not_signed_in", legacy_file: FILE });
-    expect(String((only as { note: string }).note)).toContain("Gammel gemt nøgle fundet: log ind igen eller brug agent-adgangen");
-    expect(String((only as { note: string }).note)).toContain(FILE);
-    expect(JSON.stringify(only)).not.toContain("ss_old_noon");
-    expect(await credentialFor({ ...base(), legacy, org: "acme" })).toMatchObject({ ok: false, legacy_file: FILE });
+    expect(await credentialFor({ ...base(), legacy: legacy.slice(0, 1) })).toMatchObject({ kind: "legacy", token: "ss_old_noon", org: "noon", org_from: "only" });
     await signIn(["noon"]);
-    expect(await credentialFor({ ...base(), legacy, org: "noon" })).toMatchObject({ ok: true, kind: "account", org: "noon" });
-    env.SITESPRING_API_KEY = "fat_delegated";
-    expect(await credentialFor({ ...base(), legacy: legacy.slice(0, 1) })).toMatchObject({ ok: true, kind: "env", token: "fat_delegated" });
+    expect(await credentialFor({ ...base(), legacy, org: "noon" })).toMatchObject({ kind: "account", org: "noon" });
+    expect(await credentialFor({ ...base(), legacy, org: "acme" })).toMatchObject({ kind: "legacy", token: "ss_old_acme" });
+    expect(await credentialFor({ ...base(), legacy })).toMatchObject({ reason: "org_required", orgs: [{ org: "acme" }, { org: "noon" }] });
   });
 
   it("never sends a token to another issuer than the one that made it", async () => {
