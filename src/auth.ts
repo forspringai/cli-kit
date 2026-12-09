@@ -276,6 +276,11 @@ function fromLegacy(l: LegacyCredential, org_from: OrgFrom, named: NamedOrg | nu
  *   <PRODUCT>_ORG, FORSPRING_ORG or .forspring.json picks the sign-in; with none named, the only
  *   org signed in to; with several, `org_required` listing them.
  */
+/** AI_AGENT non-empty and no explicit person override: an agent session. Exported for the products' own tests. */
+export function isAgentSession(env: Record<string, string | undefined>): boolean {
+  return (env.AI_AGENT ?? "").trim() !== "" && (env.FORSPRING_ALLOW_STORED_LOGIN ?? "").trim() !== "1";
+}
+
 export async function credentialFor(o: CredentialOptions): Promise<Credential | Refusal> {
   const r = resolve(o);
   const store = storeFor(r, o);
@@ -294,6 +299,17 @@ export async function credentialFor(o: CredentialOptions): Promise<Credential | 
       org_from: named?.from ?? "key",
       ...(named?.file === undefined ? {} : { org_file: named.file }),
     };
+  }
+
+  // An agent session (AI_AGENT is set by the agent harness, never by a person's own terminal) never reads the stored sign-in: it acts
+  // through a named delegation (a 15-minute token in the API key variable) so every call shows which agent made it. A person who
+  // really wants the stored sign-in from such a shell types FORSPRING_ALLOW_STORED_LOGIN=1 in front of the command.
+  if (isAgentSession(r.env)) {
+    return refusal(
+      "not_signed_in",
+      `This is an agent session (AI_AGENT is set), so the stored ${r.productName} sign-in is not used.`,
+      `Use the named delegation (coordinator/bin/as-peter --agent <you> ${r.product} <org> -- <command>) or the ${keyName} variable. A person types FORSPRING_ALLOW_STORED_LOGIN=1 in front of the command to use the stored sign-in.`,
+    );
   }
 
   const profiles = profilesOf(store, r);

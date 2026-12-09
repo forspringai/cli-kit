@@ -79,6 +79,45 @@ describe("login", () => {
   });
 });
 
+describe("credentialFor: no stored login for an agent session (cos 2019, 9 Dec 2026)", () => {
+  it("AI_AGENT set and no API key: refuses (not_signed_in) even though a stored sign-in exists, and says what to use", async () => {
+    await signIn(["noon"]);
+    env.AI_AGENT = "claude-code";
+    const r = await credentialFor(base());
+    expect(r).toMatchObject({ ok: false, reason: "not_signed_in" });
+    expect(String((r as { note: string }).note)).toMatch(/agent session/i);
+    expect(String((r as { fix?: string }).fix)).toMatch(/as-peter|API key/i);
+    expect(exitFor(r)).toBe(EXIT.forbidden);
+  });
+
+  it("AI_AGENT set and the API key variable given: the key wins, as always", async () => {
+    await signIn(["noon"]);
+    env.AI_AGENT = "claude-code";
+    env.SITESPRING_API_KEY = "fat_test_key";
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "env", token: "fat_test_key" });
+  });
+
+  it("only CLAUDECODE / HC_TERMINAL_ID set (a person's shell inside Claude Code or herdr): the stored sign-in still works", async () => {
+    await signIn(["noon"]);
+    env.CLAUDECODE = "1";
+    env.HC_TERMINAL_ID = "t-1";
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account", org: "noon" });
+  });
+
+  it("AI_AGENT set but FORSPRING_ALLOW_STORED_LOGIN=1 typed by a person: the stored sign-in works (the one explicit override)", async () => {
+    await signIn(["noon"]);
+    env.AI_AGENT = "claude-code";
+    env.FORSPRING_ALLOW_STORED_LOGIN = "1";
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account", org: "noon" });
+  });
+
+  it("an empty or unset AI_AGENT does not count as an agent", async () => {
+    await signIn(["noon"]);
+    env.AI_AGENT = "";
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account" });
+  });
+});
+
 describe("credentialFor", () => {
   it("uses the only org, and refuses org_required with the list when there are several", async () => {
     await signIn(["noon"]);
