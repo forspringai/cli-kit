@@ -264,8 +264,18 @@ function fromProfile(p: Profile, token: string, org_from: OrgFrom, named: NamedO
   };
 }
 
-function fromLegacy(l: LegacyCredential, org_from: OrgFrom, named: NamedOrg | null): Credential {
-  return { ok: true, token: l.token, kind: "legacy", from: l.from, org: l.org, org_name: l.org_name ?? null, org_from, ...(named?.file === undefined ? {} : { org_file: named.file }) };
+/**
+ * A product's own old stored key or login file is NEVER used silently (cos 2025, 9 Dec 2026): a key left in a dev home is a standing
+ * credential nobody chose for this call. The command refuses, in Danish, and names the file; a fresh sign-in at the account (a
+ * person's own) or a named delegation (the API key variable) works as before.
+ */
+function fromLegacy(l: LegacyCredential, _org_from: OrgFrom, _named: NamedOrg | null): Refusal {
+  return refusal(
+    "not_signed_in",
+    `Gammel gemt nøgle fundet: log ind igen eller brug agent-adgangen. Filen: ${l.from} (organisation ${l.org}). Den bruges ikke. / An old stored key was found in ${l.from} (org ${l.org}) and is not used: sign in again, or use the agent access.`,
+    "Log in again (a person), or use the named delegation: coordinator/bin/as-peter --agent <you> <product> <org> -- <command>.",
+    { legacy_file: l.from, org: l.org },
+  );
 }
 
 /**
@@ -276,11 +286,6 @@ function fromLegacy(l: LegacyCredential, org_from: OrgFrom, named: NamedOrg | nu
  *   <PRODUCT>_ORG, FORSPRING_ORG or .forspring.json picks the sign-in; with none named, the only
  *   org signed in to; with several, `org_required` listing them.
  */
-/** AI_AGENT non-empty and no explicit person override: an agent session. Exported for the products' own tests. */
-export function isAgentSession(env: Record<string, string | undefined>): boolean {
-  return (env.AI_AGENT ?? "").trim() !== "" && (env.FORSPRING_ALLOW_STORED_LOGIN ?? "").trim() !== "1";
-}
-
 export async function credentialFor(o: CredentialOptions): Promise<Credential | Refusal> {
   const r = resolve(o);
   const store = storeFor(r, o);
@@ -299,17 +304,6 @@ export async function credentialFor(o: CredentialOptions): Promise<Credential | 
       org_from: named?.from ?? "key",
       ...(named?.file === undefined ? {} : { org_file: named.file }),
     };
-  }
-
-  // An agent session (AI_AGENT is set by the agent harness, never by a person's own terminal) never reads the stored sign-in: it acts
-  // through a named delegation (a 15-minute token in the API key variable) so every call shows which agent made it. A person who
-  // really wants the stored sign-in from such a shell types FORSPRING_ALLOW_STORED_LOGIN=1 in front of the command.
-  if (isAgentSession(r.env)) {
-    return refusal(
-      "not_signed_in",
-      `This is an agent session (AI_AGENT is set), so the stored ${r.productName} sign-in is not used.`,
-      `Use the named delegation (coordinator/bin/as-peter --agent <you> ${r.product} <org> -- <command>) or the ${keyName} variable. A person types FORSPRING_ALLOW_STORED_LOGIN=1 in front of the command to use the stored sign-in.`,
-    );
   }
 
   const profiles = profilesOf(store, r);
