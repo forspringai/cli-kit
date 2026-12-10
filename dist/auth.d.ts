@@ -74,14 +74,8 @@ export type OrgListing = {
     readonly org: string;
     readonly org_name: string;
 };
-/**
- * The credential and org this invocation acts with (hub D-99 item 4):
- *
- *   <PRODUCT>_API_KEY, when set, always wins: a key names its own org, and a named org that
- *   disagrees is the server's `org_mismatch`, not ignored. Otherwise the org named by --org,
- *   <PRODUCT>_ORG, FORSPRING_ORG or .forspring.json picks the sign-in; with none named, the only
- *   org signed in to; with several, `org_required` listing them.
- */
+/** The name of an explicit key variable that is set but is not this product's (null when none is). */
+export declare function explicitForAnotherProduct(env: Record<string, string | undefined>, ownKeyName: string): string | null;
 export declare function credentialFor(o: CredentialOptions): Promise<Credential | Refusal>;
 export type LogoutOptions = ProductOptions & StoreOption & {
     readonly org?: string | undefined;
