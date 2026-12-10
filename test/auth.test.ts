@@ -79,6 +79,44 @@ describe("login", () => {
   });
 });
 
+describe("credentialFor: an explicit credential for another product never falls back to a stored login (cos 2033, 9 Dec 2026)", () => {
+  it("explicit key of ANOTHER product + a stored sign-in: refuses (not_signed_in) naming the variable, never the stored login", async () => {
+    await signIn(["noon"]);
+    env.DATASPRING_API_KEY = "fat_for_dataspring";
+    const r = await credentialFor(base());
+    expect(r).toMatchObject({ ok: false, reason: "not_signed_in", explicit_for: "DATASPRING_API_KEY" });
+    expect(String((r as { note: string }).note)).toContain("DATASPRING_API_KEY");
+    expect(JSON.stringify(r)).not.toContain("fat_for_dataspring");
+    expect(exitFor(r)).toBe(EXIT.forbidden);
+  });
+
+  it("FORSPRING_API_KEY (the account's delegation) is explicit too: a product CLI does not fall back to its stored login", async () => {
+    await signIn(["noon"]);
+    env.FORSPRING_API_KEY = "fat_for_account";
+    expect(await credentialFor(base())).toMatchObject({ ok: false, reason: "not_signed_in", explicit_for: "FORSPRING_API_KEY" });
+  });
+
+  it("the product's OWN key wins, whatever else is set", async () => {
+    await signIn(["noon"]);
+    env.DATASPRING_API_KEY = "fat_for_dataspring";
+    env.SITESPRING_API_KEY = "fat_for_sitespring";
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "env", token: "fat_for_sitespring" });
+  });
+
+  it("nothing explicit passed: a stored sign-in works, and a stored legacy key (auth login --key) keeps working", async () => {
+    await signIn(["noon"]);
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account", org: "noon" });
+    const legacy = [{ org: "acme", token: "ss_saved_on_purpose", from: "~/.sitespring/credentials.json" }];
+    expect(await credentialFor({ ...base(), legacy, org: "acme" })).toMatchObject({ ok: true, kind: "legacy", token: "ss_saved_on_purpose" });
+  });
+
+  it("an empty variable is not explicit", async () => {
+    await signIn(["noon"]);
+    env.DATASPRING_API_KEY = "  ";
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account" });
+  });
+});
+
 describe("credentialFor", () => {
   it("uses the only org, and refuses org_required with the list when there are several", async () => {
     await signIn(["noon"]);
