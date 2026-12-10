@@ -307,7 +307,7 @@ export async function credentialFor(o: CredentialOptions): Promise<Credential | 
     };
   }
 
-  // An EXPLICIT credential was passed (a named delegation's variable, e.g. from coordinator/bin/as-peter) but it is for ANOTHER product:
+  // An EXPLICIT credential was passed (a named delegation's variable) but it is for ANOTHER product:
   // it cannot be used here, and the command must not quietly act with whatever sign-in or key is stored instead (cos 2033, 9 Dec 2026).
   // A stored sign-in or a key saved on purpose (`auth login --key`) keeps working when NOTHING explicit is passed.
   const other = explicitForAnotherProduct(r.env, keyName);
@@ -315,7 +315,7 @@ export async function credentialFor(o: CredentialOptions): Promise<Credential | 
     return refusal(
       "not_signed_in",
       `Der er givet en adgangsnøgle til et andet produkt (${other}), men den virker ikke i ${r.productName}. En gemt login bruges ikke i stedet. / An access key was passed for another product (${other}); it does not work for ${r.productName}, and a stored login is not used instead.`,
-      `Use the delegation for this product: coordinator/bin/as-peter --agent <you> ${r.product} <org> -- <command>, or set ${keyName}.`,
+      `Set ${keyName} for this product, or unset ${other} to use your stored sign-in.`,
       { explicit_for: other },
     );
   }
