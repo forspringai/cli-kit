@@ -41,8 +41,8 @@ async function signIn(orgs: string[]) {
 
 describe("login", () => {
   it("runs the device flow, prints the code, and stores one profile per ticked org", async () => {
-    const r = await signIn(["noon", "spekta"]);
-    expect(r).toMatchObject({ ok: true, product: "sitespring", orgs: [{ org: "noon", org_name: "Noon" }, { org: "spekta" }] });
+    const r = await signIn(["harbor", "vertex"]);
+    expect(r).toMatchObject({ ok: true, product: "sitespring", orgs: [{ org: "harbor", org_name: "Harbor" }, { org: "vertex" }] });
     expect(printed).toContain("BCDF-GHJK");
     expect(printed).toContain("https://account.forspring.ai/device?user_code=BCDF-GHJK");
     const start = account.calls.find((c) => c.path === "/oauth/device_authorization")!;
@@ -51,8 +51,8 @@ describe("login", () => {
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(statSync(dir).mode & 0o777).toBe(0o700);
     const saved = JSON.parse(readFileSync(file, "utf8"));
-    expect(Object.keys(saved.profiles).sort()).toEqual(["sitespring/noon", "sitespring/spekta"]);
-    expect(saved.profiles["sitespring/noon"]).toMatchObject({ storage: "file", client_id: "sitespring-cli", issuer: "https://account.forspring.ai", resource: "https://api.sitespring.app/o/noon" });
+    expect(Object.keys(saved.profiles).sort()).toEqual(["sitespring/harbor", "sitespring/vertex"]);
+    expect(saved.profiles["sitespring/harbor"]).toMatchObject({ storage: "file", client_id: "sitespring-cli", issuer: "https://account.forspring.ai", resource: "https://api.sitespring.app/o/harbor" });
   });
 
   it("says declined and expired with the suite's exit codes", async () => {
@@ -72,16 +72,16 @@ describe("login", () => {
   });
 
   it("revokes the grant it replaces when signing in again", async () => {
-    await signIn(["noon"]);
-    const first = JSON.parse(readFileSync(join(dir, "credentials.json"), "utf8")).profiles["sitespring/noon"].refresh_token;
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
+    const first = JSON.parse(readFileSync(join(dir, "credentials.json"), "utf8")).profiles["sitespring/harbor"].refresh_token;
+    await signIn(["harbor"]);
     expect(account.revokedGrants.has(account.grantOf(first)!)).toBe(true);
   });
 });
 
 describe("credentialFor: an explicit credential for another product never falls back to a stored login (cos 2033, 9 Dec 2026)", () => {
   it("explicit key of ANOTHER product + a stored sign-in: refuses (not_signed_in) naming the variable, never the stored login", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     env.DATASPRING_API_KEY = "fat_for_dataspring";
     const r = await credentialFor(base());
     expect(r).toMatchObject({ ok: false, reason: "not_signed_in", explicit_for: "DATASPRING_API_KEY" });
@@ -91,27 +91,27 @@ describe("credentialFor: an explicit credential for another product never falls 
   });
 
   it("FORSPRING_API_KEY (the account's delegation) is explicit too: a product CLI does not fall back to its stored login", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     env.FORSPRING_API_KEY = "fat_for_account";
     expect(await credentialFor(base())).toMatchObject({ ok: false, reason: "not_signed_in", explicit_for: "FORSPRING_API_KEY" });
   });
 
   it("the product's OWN key wins, whatever else is set", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     env.DATASPRING_API_KEY = "fat_for_dataspring";
     env.SITESPRING_API_KEY = "fat_for_sitespring";
     expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "env", token: "fat_for_sitespring" });
   });
 
   it("nothing explicit passed: a stored sign-in works, and a stored legacy key (auth login --key) keeps working", async () => {
-    await signIn(["noon"]);
-    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account", org: "noon" });
+    await signIn(["harbor"]);
+    expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account", org: "harbor" });
     const legacy = [{ org: "acme", token: "ss_saved_on_purpose", from: "~/.sitespring/credentials.json" }];
     expect(await credentialFor({ ...base(), legacy, org: "acme" })).toMatchObject({ ok: true, kind: "legacy", token: "ss_saved_on_purpose" });
   });
 
   it("an empty variable is not explicit", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     env.DATASPRING_API_KEY = "  ";
     expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "account" });
   });
@@ -119,40 +119,40 @@ describe("credentialFor: an explicit credential for another product never falls 
 
 describe("credentialFor", () => {
   it("uses the only org, and refuses org_required with the list when there are several", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     const one = await credentialFor(base());
-    expect(one).toMatchObject({ ok: true, kind: "account", org: "noon", org_from: "only" });
+    expect(one).toMatchObject({ ok: true, kind: "account", org: "harbor", org_from: "only" });
     expect(String((one as { token: string }).token)).toMatch(/^fat_/);
 
-    await signIn(["noon", "spekta"]);
+    await signIn(["harbor", "vertex"]);
     const many = await credentialFor(base());
-    expect(many).toMatchObject({ ok: false, reason: "org_required", orgs: [{ org: "noon" }, { org: "spekta" }] });
+    expect(many).toMatchObject({ ok: false, reason: "org_required", orgs: [{ org: "harbor" }, { org: "vertex" }] });
     expect(exitFor(many)).toBe(EXIT.invalid);
   });
 
   it("resolves --org, then <PRODUCT>_ORG, then FORSPRING_ORG, then .forspring.json", async () => {
-    await signIn(["noon", "spekta"]);
-    writeFileSync(join(cwd, ".forspring.json"), JSON.stringify({ org: "noon" }));
-    expect(await credentialFor(base())).toMatchObject({ org: "noon", org_from: ".forspring.json", org_file: join(cwd, ".forspring.json") });
-    env.FORSPRING_ORG = "spekta";
-    expect(await credentialFor(base())).toMatchObject({ org: "spekta", org_from: "FORSPRING_ORG" });
-    env.SITESPRING_ORG = "noon";
-    expect(await credentialFor(base())).toMatchObject({ org: "noon", org_from: "SITESPRING_ORG" });
-    expect(await credentialFor({ ...base(), org: "spekta" })).toMatchObject({ org: "spekta", org_from: "--org" });
+    await signIn(["harbor", "vertex"]);
+    writeFileSync(join(cwd, ".forspring.json"), JSON.stringify({ org: "harbor" }));
+    expect(await credentialFor(base())).toMatchObject({ org: "harbor", org_from: ".forspring.json", org_file: join(cwd, ".forspring.json") });
+    env.FORSPRING_ORG = "vertex";
+    expect(await credentialFor(base())).toMatchObject({ org: "vertex", org_from: "FORSPRING_ORG" });
+    env.SITESPRING_ORG = "harbor";
+    expect(await credentialFor(base())).toMatchObject({ org: "harbor", org_from: "SITESPRING_ORG" });
+    expect(await credentialFor({ ...base(), org: "vertex" })).toMatchObject({ org: "vertex", org_from: "--org" });
   });
 
   it("refuses a named org it is not signed in to, listing the ones it is", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     const r = await credentialFor({ ...base(), org: "acme" });
-    expect(r).toMatchObject({ ok: false, reason: "not_signed_in", org: "acme", orgs: [{ org: "noon" }] });
+    expect(r).toMatchObject({ ok: false, reason: "not_signed_in", org: "acme", orgs: [{ org: "harbor" }] });
     expect(exitFor(r)).toBe(EXIT.forbidden);
   });
 
   it("lets <PRODUCT>_API_KEY win, the key naming its own org", async () => {
-    await signIn(["noon", "spekta"]);
+    await signIn(["harbor", "vertex"]);
     env.SITESPRING_API_KEY = "fsa_ci";
     expect(await credentialFor(base())).toMatchObject({ ok: true, kind: "env", token: "fsa_ci", from: "SITESPRING_API_KEY", org: null, org_from: "key" });
-    expect(await credentialFor({ ...base(), org: "noon" })).toMatchObject({ token: "fsa_ci", org: "noon", org_from: "--org" });
+    expect(await credentialFor({ ...base(), org: "harbor" })).toMatchObject({ token: "fsa_ci", org: "harbor", org_from: "--org" });
   });
 
   it("is not_signed_in with the login command when nothing is stored", async () => {
@@ -161,7 +161,7 @@ describe("credentialFor", () => {
   });
 
   it("refreshes an expired access token, rotating and storing the new pair", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     const before = (await credentialFor(base())) as { token: string };
     account.setNow(account.now() + 3600_000);
     const after = (await credentialFor(base())) as { token: string };
@@ -173,7 +173,7 @@ describe("credentialFor", () => {
   });
 
   it("refreshes once when several processes find the token expired at the same time", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     account.setNow(account.now() + 3600_000);
     // Separate stores, as separate processes have; one file and one lock between them.
     const results = await Promise.all(Array.from({ length: 5 }, () => credentialFor({ ...base(), store: new CredentialStore({ env, keychain: null }) })));
@@ -184,8 +184,8 @@ describe("credentialFor", () => {
   });
 
   it("drops a sign-in the account has ended and says to sign in again", async () => {
-    await signIn(["noon"]);
-    const t = JSON.parse(readFileSync(join(dir, "credentials.json"), "utf8")).profiles["sitespring/noon"].refresh_token;
+    await signIn(["harbor"]);
+    const t = JSON.parse(readFileSync(join(dir, "credentials.json"), "utf8")).profiles["sitespring/harbor"].refresh_token;
     await account.fetch("https://account.forspring.ai/oauth/revoke", { method: "POST", body: new URLSearchParams({ token: t }).toString() });
     account.setNow(account.now() + 3600_000);
     const r = await credentialFor(base());
@@ -194,7 +194,7 @@ describe("credentialFor", () => {
   });
 
   it("drops a grant past its 30 days without asking the account", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     account.setNow(account.now() + 31 * 86400_000);
     const n = account.calls.length;
     expect(await credentialFor(base())).toMatchObject({ ok: false, reason: "not_signed_in" });
@@ -202,7 +202,7 @@ describe("credentialFor", () => {
   });
 
   it("is account_unavailable, keeping the sign-in, when a refresh cannot reach the account", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     account.setNow(account.now() + 3600_000);
     account.down = true;
     expect(await credentialFor(base())).toMatchObject({ ok: false, reason: "account_unavailable" });
@@ -212,71 +212,71 @@ describe("credentialFor", () => {
 
   it("counts a product's own (legacy) credentials in the resolution, the account's winning per org", async () => {
     const legacy = [
-      { org: "noon", token: "ss_old_noon", from: "~/.sitespring/credentials.json" },
+      { org: "harbor", token: "ss_old_harbor", from: "~/.sitespring/credentials.json" },
       { org: "acme", org_name: "Acme", token: "ss_old_acme", from: "~/.sitespring/credentials.json" },
     ];
-    expect(await credentialFor({ ...base(), legacy: legacy.slice(0, 1) })).toMatchObject({ kind: "legacy", token: "ss_old_noon", org: "noon", org_from: "only" });
-    await signIn(["noon"]);
-    expect(await credentialFor({ ...base(), legacy, org: "noon" })).toMatchObject({ kind: "account", org: "noon" });
+    expect(await credentialFor({ ...base(), legacy: legacy.slice(0, 1) })).toMatchObject({ kind: "legacy", token: "ss_old_harbor", org: "harbor", org_from: "only" });
+    await signIn(["harbor"]);
+    expect(await credentialFor({ ...base(), legacy, org: "harbor" })).toMatchObject({ kind: "account", org: "harbor" });
     expect(await credentialFor({ ...base(), legacy, org: "acme" })).toMatchObject({ kind: "legacy", token: "ss_old_acme" });
-    expect(await credentialFor({ ...base(), legacy })).toMatchObject({ reason: "org_required", orgs: [{ org: "acme" }, { org: "noon" }] });
+    expect(await credentialFor({ ...base(), legacy })).toMatchObject({ reason: "org_required", orgs: [{ org: "acme" }, { org: "harbor" }] });
   });
 
   it("never sends a token to another issuer than the one that made it", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     env.FORSPRING_ACCOUNT_URL = "https://account.example.test";
     expect(await credentialFor(base())).toMatchObject({ ok: false, reason: "not_signed_in" });
   });
 
   it("keeps products apart in the shared file", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     expect(await credentialFor({ ...base(), product: "dataspring" })).toMatchObject({ ok: false, reason: "not_signed_in" });
   });
 });
 
 describe("logout", () => {
   it("revokes at the account and removes the profile", async () => {
-    await signIn(["noon"]);
-    const t = JSON.parse(readFileSync(join(dir, "credentials.json"), "utf8")).profiles["sitespring/noon"].refresh_token;
+    await signIn(["harbor"]);
+    const t = JSON.parse(readFileSync(join(dir, "credentials.json"), "utf8")).profiles["sitespring/harbor"].refresh_token;
     const r = await logout(base());
-    expect(r).toMatchObject({ ok: true, signed_out: [{ org: "noon", revoked: true }] });
+    expect(r).toMatchObject({ ok: true, signed_out: [{ org: "harbor", revoked: true }] });
     expect(account.revokedGrants.has(account.grantOf(t)!)).toBe(true);
     expect(new CredentialStore({ env, keychain: null }).list("sitespring")).toHaveLength(0);
   });
 
   it("needs --org or --all with several, and takes them", async () => {
-    await signIn(["noon", "spekta"]);
+    await signIn(["harbor", "vertex"]);
     expect(await logout(base())).toMatchObject({ ok: false, reason: "org_required" });
-    expect(await logout({ ...base(), org: "spekta" })).toMatchObject({ ok: true, signed_out: [{ org: "spekta" }] });
-    expect(await logout({ ...base(), all: true })).toMatchObject({ ok: true, signed_out: [{ org: "noon" }] });
+    expect(await logout({ ...base(), org: "vertex" })).toMatchObject({ ok: true, signed_out: [{ org: "vertex" }] });
+    expect(await logout({ ...base(), all: true })).toMatchObject({ ok: true, signed_out: [{ org: "harbor" }] });
   });
 });
 
 describe("whoami", () => {
   it("answers org, where it came from, the credential, and the product's identity, never a token", async () => {
-    await signIn(["noon", "spekta"]);
+    await signIn(["harbor", "vertex"]);
     const r = await whoami({
       ...base(),
-      org: "noon",
-      identify: async (c) => ({ person: "peter@example.com", role: c.org === "noon" ? "admin" : null, key_id: "agt_1" }),
+      org: "harbor",
+      identify: async (c) => ({ person: "peter@example.com", role: c.org === "harbor" ? "admin" : null, key_id: "agt_1" }),
     });
     expect(r).toMatchObject({
       ok: true,
       product: "sitespring",
       person: "peter@example.com",
-      org: "noon",
-      org_name: "Noon",
+      org: "harbor",
+      org_name: "Harbor",
       org_from: "--org",
       role: "admin",
       key_id: "agt_1",
       credential: { kind: "account", from: "account", storage: "file" },
-      signed_in: [{ org: "noon" }, { org: "spekta" }],
+      signed_in: [{ org: "harbor" }, { org: "vertex" }],
     });
     expect(JSON.stringify(r)).not.toMatch(/fat_|frt_/);
   });
 
   it("passes the product's refusal on", async () => {
-    await signIn(["noon"]);
+    await signIn(["harbor"]);
     const r = await whoami({ ...base(), identify: async () => ({ ok: false, reason: "not_a_member", note: "Left." }) as never });
     expect(r).toMatchObject({ ok: false, reason: "not_a_member" });
     expect(exitFor(r)).toBe(EXIT.notFound);

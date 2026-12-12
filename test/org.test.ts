@@ -7,8 +7,8 @@ import { accountUrl, envNames } from "../src/product.js";
 
 describe("takeOrgFlag", () => {
   it("takes --org <org> and --org=<org> from anywhere after the script", () => {
-    expect(takeOrgFlag(["node", "cli", "deploy", "--org", "noon", "--yes"])).toEqual({ argv: ["node", "cli", "deploy", "--yes"], org: "noon" });
-    expect(takeOrgFlag(["node", "cli", "--org=spekta", "status"])).toEqual({ argv: ["node", "cli", "status"], org: "spekta" });
+    expect(takeOrgFlag(["node", "cli", "deploy", "--org", "harbor", "--yes"])).toEqual({ argv: ["node", "cli", "deploy", "--yes"], org: "harbor" });
+    expect(takeOrgFlag(["node", "cli", "--org=vertex", "status"])).toEqual({ argv: ["node", "cli", "status"], org: "vertex" });
   });
   it("leaves what follows -- and commands with their own --org alone", () => {
     expect(takeOrgFlag(["node", "cli", "exec", "--", "x", "--org", "a"])).toEqual({ argv: ["node", "cli", "exec", "--", "x", "--org", "a"], org: undefined });
@@ -20,11 +20,11 @@ describe("namedOrg", () => {
   const root = mkdtempSync(join(tmpdir(), "cli-kit-org-"));
   const deep = join(root, "a", "b");
   mkdirSync(deep, { recursive: true });
-  writeFileSync(join(root, ".forspring.json"), JSON.stringify({ org: "noon" }));
+  writeFileSync(join(root, ".forspring.json"), JSON.stringify({ org: "harbor" }));
   writeFileSync(join(root, "a", ".forspring.json"), "{}");
 
   it("walks up to the nearest .forspring.json that names an org", () => {
-    expect(namedOrg({ product: "dataspring", env: {}, cwd: deep })).toEqual({ org: "noon", from: ".forspring.json", file: join(root, ".forspring.json") });
+    expect(namedOrg({ product: "dataspring", env: {}, cwd: deep })).toEqual({ org: "harbor", from: ".forspring.json", file: join(root, ".forspring.json") });
   });
   it("puts the flag before the product's variable before FORSPRING_ORG before the file", () => {
     const env = { DATASPRING_ORG: "b", FORSPRING_ORG: "c" };
