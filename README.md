@@ -125,9 +125,9 @@ directory, shared by every product's CLI. Version 1:
 {
   "version": 1,
   "profiles": {
-    "sitespring/noon": {
-      "product": "sitespring", "org": "noon", "org_name": "Noon",
-      "resource": "https://api.sitespring.app/o/noon",
+    "sitespring/harbor": {
+      "product": "sitespring", "org": "harbor", "org_name": "Harbor",
+      "resource": "https://api.sitespring.app/o/harbor",
       "client_id": "sitespring-cli", "issuer": "https://account.forspring.ai",
       "access_expires_at": 1792000000000, "grant_expires_at": 1794000000000,
       "created_at": "2026-10-20T08:00:00.000Z", "device_name": "peter-mbp",

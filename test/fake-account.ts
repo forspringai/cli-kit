@@ -16,7 +16,7 @@ export type FakeAccount = {
   setNow(ms: number): void;
 };
 
-const NAMES: Record<string, string> = { noon: "Noon", spekta: "Spekta", forspring: "Forspring" };
+const NAMES: Record<string, string> = { harbor: "Harbor", vertex: "Vertex", forspring: "Forspring" };
 
 export function fakeAccount(o: { base?: string; start?: number } = {}): FakeAccount {
   const base = o.base ?? "https://account.forspring.ai";

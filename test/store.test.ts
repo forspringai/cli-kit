@@ -36,20 +36,20 @@ describe("CredentialStore", () => {
     const env = { FORSPRING_CONFIG_DIR: mkdtempSync(join(tmpdir(), "cli-kit-")) };
     const keychain = memoryKeychain();
     const store = new CredentialStore({ env, keychain });
-    const p = await store.put(meta("noon"), { access_token: "fat_a", refresh_token: "frt_a" });
+    const p = await store.put(meta("harbor"), { access_token: "fat_a", refresh_token: "frt_a" });
     expect(p.storage).toBe("macos-keychain");
     const file = readFileSync(join(env.FORSPRING_CONFIG_DIR, "credentials.json"), "utf8");
     expect(file).not.toMatch(/fat_|frt_/);
-    expect(await store.tokens(store.get("sitespring", "noon")!)).toEqual({ access_token: "fat_a", refresh_token: "frt_a" });
-    await store.remove("sitespring", "noon");
+    expect(await store.tokens(store.get("sitespring", "harbor")!)).toEqual({ access_token: "fat_a", refresh_token: "frt_a" });
+    await store.remove("sitespring", "harbor");
     expect(keychain.items.size).toBe(0);
   });
 
   it("falls back to the file when the keychain refuses", async () => {
     const env = { FORSPRING_CONFIG_DIR: mkdtempSync(join(tmpdir(), "cli-kit-")) };
     const store = new CredentialStore({ env, keychain: memoryKeychain(false) });
-    expect((await store.put(meta("noon"), { access_token: "fat_a", refresh_token: "frt_a" })).storage).toBe("file");
-    expect(await store.tokens(store.get("sitespring", "noon")!)).toEqual({ access_token: "fat_a", refresh_token: "frt_a" });
+    expect((await store.put(meta("harbor"), { access_token: "fat_a", refresh_token: "frt_a" })).storage).toBe("file");
+    expect(await store.tokens(store.get("sitespring", "harbor")!)).toEqual({ access_token: "fat_a", refresh_token: "frt_a" });
   });
 
   it("loses nothing when many writers put at once", async () => {
@@ -86,18 +86,18 @@ describe("keychains", () => {
   it("macOS: the secret goes in on stdin to security -i, never in argv, and reads back", async () => {
     const run = recorder();
     const k = macosKeychain(run);
-    expect(await k.set("sitespring/noon", '{"access_token":"fat_x"}')).toBe(true);
+    expect(await k.set("sitespring/harbor", '{"access_token":"fat_x"}')).toBe(true);
     expect(run.calls.every((c) => !c.args.join(" ").includes("fat_x") && !c.args.join(" ").includes(Buffer.from('{"access_token":"fat_x"}').toString("base64url")))).toBe(true);
-    expect(await k.get("sitespring/noon")).toBe('{"access_token":"fat_x"}');
+    expect(await k.get("sitespring/harbor")).toBe('{"access_token":"fat_x"}');
     expect(await k.set("bad account; rm -rf", "x")).toBe(false);
   });
 
   it("Linux: secret-tool store reads the secret from stdin", async () => {
     const run = recorder();
     const k = secretService(run);
-    expect(await k.set("sitespring/noon", "s3cret")).toBe(true);
+    expect(await k.set("sitespring/harbor", "s3cret")).toBe(true);
     expect(run.calls.every((c) => !c.args.includes("s3cret"))).toBe(true);
-    expect(await k.get("sitespring/noon")).toBe("s3cret");
+    expect(await k.get("sitespring/harbor")).toBe("s3cret");
   });
 
   it("uses the file when asked, on Windows, and on Linux without a session bus", () => {
